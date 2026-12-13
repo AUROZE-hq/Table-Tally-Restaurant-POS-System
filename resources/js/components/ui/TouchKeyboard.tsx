@@ -137,6 +137,19 @@ function ensureFieldAboveKeyboard(field: Field, keyboardTop: number) {
     });
 }
 
+function fitDialogAboveKeyboard(field: Field, keyboardTop: number) {
+    const dialog = field.closest<HTMLElement>('[data-touch-dialog], [role="dialog"]');
+    const overlay = dialog?.parentElement;
+    if (!dialog || !overlay) {
+        return;
+    }
+
+    dialog.style.maxHeight = `${Math.max(0, keyboardTop - 32)}px`;
+    dialog.style.overflowY = 'auto';
+    overlay.style.alignItems = 'flex-start';
+    overlay.style.paddingTop = '8px';
+}
+
 function backspace(field: Field) {
     if (field instanceof HTMLInputElement && field.type === 'number') {
         writeValue(field, field.value.slice(0, -1));
@@ -165,6 +178,7 @@ export default function TouchKeyboard() {
     const [mode, setMode] = useState<Mode>('text');
     const [numberOnly, setNumberOnly] = useState(false);
     const [enabled, setEnabled] = useState(false);
+    const [focusVersion, setFocusVersion] = useState(0);
 
     useEffect(() => {
         let active = touchDevice();
@@ -198,6 +212,7 @@ export default function TouchKeyboard() {
             const numeric = wantsNumber(event.target);
             setNumberOnly(numeric);
             setMode(numeric ? 'number' : 'text');
+            setFocusVersion(version => version + 1);
             setOpen(true);
         };
 
@@ -247,8 +262,28 @@ export default function TouchKeyboard() {
             region.style.scrollPaddingBottom = `${reserve}px`;
         });
 
+        const dialog = field.closest<HTMLElement>('[data-touch-dialog], [role="dialog"]');
+        const overlay = dialog?.parentElement;
+        const previousDialogStyle = dialog
+            ? { maxHeight: dialog.style.maxHeight, overflowY: dialog.style.overflowY }
+            : null;
+        const previousOverlayStyle = overlay
+            ? { alignItems: overlay.style.alignItems, paddingTop: overlay.style.paddingTop }
+            : null;
+
+        fitDialogAboveKeyboard(field, keyboardTop);
         ensureFieldAboveKeyboard(field, keyboardTop);
-    }, [open, mode]);
+        return () => {
+            if (dialog && previousDialogStyle) {
+                dialog.style.maxHeight = previousDialogStyle.maxHeight;
+                dialog.style.overflowY = previousDialogStyle.overflowY;
+            }
+            if (overlay && previousOverlayStyle) {
+                overlay.style.alignItems = previousOverlayStyle.alignItems;
+                overlay.style.paddingTop = previousOverlayStyle.paddingTop;
+            }
+        };
+    }, [open, mode, focusVersion]);
 
     useEffect(() => {
         if (!open) {
@@ -261,7 +296,11 @@ export default function TouchKeyboard() {
             return;
         }
 
-        const repeat = () => ensureFieldAboveKeyboard(field, panel.getBoundingClientRect().top);
+        const repeat = () => {
+            const keyboardTop = panel.getBoundingClientRect().top;
+            fitDialogAboveKeyboard(field, keyboardTop);
+            ensureFieldAboveKeyboard(field, keyboardTop);
+        };
         const timer = window.setTimeout(repeat, 120);
         const onResize = () => repeat();
         window.addEventListener('resize', onResize);
@@ -269,7 +308,7 @@ export default function TouchKeyboard() {
             window.clearTimeout(timer);
             window.removeEventListener('resize', onResize);
         };
-    }, [open, mode]);
+    }, [open, mode, focusVersion]);
 
     function press(key: string) {
         const field = fieldRef.current;

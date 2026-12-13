@@ -56,6 +56,7 @@ export default function CheckoutPaymentModal({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#102b2b]/50 p-4">
             <form
                 onSubmit={handleSubmit}
+                data-touch-dialog
                 className="relative w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl"
             >
                 <button

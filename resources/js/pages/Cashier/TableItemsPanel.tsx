@@ -298,7 +298,7 @@ export default function CashierTableItemsPanel() {
 
             {checkoutOpen && selected && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#102b2b]/45 p-4">
-                    <div className="my-4 w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
+                    <div data-touch-dialog className="my-4 w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
                         <h3 className="text-xl font-semibold">Final bill · {selected.table?.name}</h3>
                         <div className="mt-4 space-y-2 text-sm">
                             <div className="flex justify-between text-slate-600"><span>Subtotal</span><span>{money(subtotal)}</span></div>
