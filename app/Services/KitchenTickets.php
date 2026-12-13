@@ -66,6 +66,16 @@ class KitchenTickets
      */
     public function printTicket(KitchenTicket $ticket): array
     {
+        if (! $this->printer->enabled()) {
+            return [
+                'id' => $ticket->id,
+                'printed' => false,
+                'skipped' => true,
+                'optional' => true,
+                'message' => 'Kitchen printing skipped.',
+            ];
+        }
+
         if (! $this->printer->configured()) {
             return [
                 'id' => $ticket->id,
