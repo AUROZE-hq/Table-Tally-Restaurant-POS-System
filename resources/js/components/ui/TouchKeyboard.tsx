@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 type Mode = 'text' | 'number';
@@ -200,6 +200,14 @@ export default function TouchKeyboard() {
             }
             if (active && isTextField(target)) {
                 arm(target);
+                if (document.activeElement === target && fieldRef.current !== target) {
+                    fieldRef.current = target;
+                    const numeric = wantsNumber(target);
+                    setNumberOnly(numeric);
+                    setMode(numeric ? 'number' : 'text');
+                    setFocusVersion(version => version + 1);
+                    setOpen(true);
+                }
             }
         };
 
@@ -332,15 +340,26 @@ export default function TouchKeyboard() {
         insertAtCaret(field, key);
     }
 
-    function done() {
-        const field = fieldRef.current;
-        if (field) {
-            disarm(field);
-            field.blur();
-        }
+    const done = useCallback(() => {
         fieldRef.current = null;
         setOpen(false);
-    }
+    }, []);
+
+    useEffect(() => {
+        if (!enabled || !open) {
+            return;
+        }
+
+        const closeOnArrowDown = (event: KeyboardEvent) => {
+            if (event.key === 'ArrowDown') {
+                event.preventDefault();
+                done();
+            }
+        };
+
+        window.addEventListener('keydown', closeOnArrowDown);
+        return () => window.removeEventListener('keydown', closeOnArrowDown);
+    }, [done, enabled, open]);
 
     if (!enabled || !open) {
         return null;
@@ -372,8 +391,8 @@ export default function TouchKeyboard() {
                     <button type="button" className={`${clearClass} ${numberOnly ? 'col-span-2' : ''}`} onPointerDown={(event) => { event.preventDefault(); press('clear'); }}>
                         Clear
                     </button>
-                    <button type="button" className={doneClass} onPointerDown={(event) => { event.preventDefault(); done(); }}>
-                        Done
+                    <button type="button" aria-label="Close keyboard" className={doneClass} onPointerDown={(event) => { event.preventDefault(); done(); }}>
+                        Close
                     </button>
                 </div>
             ) : (
@@ -405,8 +424,8 @@ export default function TouchKeyboard() {
                         <button type="button" className={`${keyClass} w-12 flex-none`} onPointerDown={(event) => { event.preventDefault(); press('.'); }}>
                             .
                         </button>
-                        <button type="button" className={`${doneClass} w-20 flex-none`} onPointerDown={(event) => { event.preventDefault(); done(); }}>
-                            Done
+                        <button type="button" aria-label="Close keyboard" className={`${doneClass} w-20 flex-none`} onPointerDown={(event) => { event.preventDefault(); done(); }}>
+                            Close
                         </button>
                     </div>
                 </div>
