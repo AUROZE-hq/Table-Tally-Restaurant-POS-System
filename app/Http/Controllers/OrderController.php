@@ -161,10 +161,6 @@ class OrderController extends Controller
             return response()->json(['message' => 'A table is required for dine-in orders.'], 422);
         }
 
-        if ($data['order_type'] === 'TAKEAWAY' && empty($data['customer_id']) && empty($data['customer_phone'])) {
-            return response()->json(['message' => 'Customer phone number is required for takeaway orders.'], 422);
-        }
-
         if ($request->user()->isCashier() && ! $this->cashierShiftOpen($request)) {
             return response()->json(['message' => 'Open a shift before processing sales.'], 422);
         }

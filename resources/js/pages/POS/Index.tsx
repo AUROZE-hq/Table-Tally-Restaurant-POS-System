@@ -45,6 +45,7 @@ export default function POS({ categories, products, tables, shift: initialShift 
     const [notice, setNotice] = useState('');
     const [busy, setBusy] = useState(false);
     const [checkoutOpen, setCheckoutOpen] = useState(false);
+    const [confirmPhoneOptional, setConfirmPhoneOptional] = useState(false);
     const [floorOrders, setFloorOrders] = useState<any[]>([]);
     const [billOrder, setBillOrder] = useState<any | null>(null);
     const floorAbortRef = useRef<AbortController | null>(null);
@@ -240,7 +241,8 @@ export default function POS({ categories, products, tables, shift: initialShift 
             return;
         }
         if (orderType === 'TAKEAWAY' && customerPhone.trim() === '') {
-            setNotice('Enter customer phone number for takeaway.');
+            setNotice('');
+            setConfirmPhoneOptional(true);
             return;
         }
         if (!shift) {
@@ -342,7 +344,7 @@ export default function POS({ categories, products, tables, shift: initialShift 
             const response = await axios.post('/api/orders', {
                 order_type: orderType,
                 table_id: orderType === 'DINE_IN' ? tableId : null,
-                customer_phone: orderType === 'TAKEAWAY' ? customerPhone.trim() : null,
+                customer_phone: orderType === 'TAKEAWAY' && customerPhone.trim() ? customerPhone.trim() : null,
                 discount,
                 items: cart.map(item => ({ product_id: item.id, quantity: item.quantity, notes: item.notes })),
                 payment: { method: paymentMethod, received_amount: cashReceived },
@@ -574,6 +576,41 @@ export default function POS({ categories, products, tables, shift: initialShift 
                         </aside>
                     </div>
                 </div>
+                {confirmPhoneOptional && (
+                    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#102b2b]/50 p-4">
+                        <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="optional-phone-title">
+                            <h2 id="optional-phone-title" className="text-lg font-semibold text-[#102b2b]">Continue without a mobile number?</h2>
+                            <p className="mt-2 text-sm text-slate-500">Add a number below, or continue without one.</p>
+                            <input
+                                type="tel"
+                                value={customerPhone}
+                                onChange={event => setCustomerPhone(event.target.value)}
+                                placeholder="Customer phone (optional)"
+                                autoComplete="tel"
+                                className="mt-4 min-h-11 w-full rounded-xl border border-slate-200 px-3 text-sm outline-none focus:border-[#d97745]"
+                            />
+                            <div className="mt-5 flex gap-3">
+                                <button
+                                    type="button"
+                                    onClick={() => setConfirmPhoneOptional(false)}
+                                    className="min-h-11 flex-1 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setConfirmPhoneOptional(false);
+                                        setCheckoutOpen(true);
+                                    }}
+                                    className="min-h-11 flex-1 rounded-xl bg-[#d97745] text-sm font-semibold text-white hover:bg-[#bf6335]"
+                                >
+                                    Continue
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                )}
                 <CheckoutPaymentModal open={checkoutOpen} method={paymentMethod} total={total} money={money} received={received} onReceivedChange={setReceived} busy={busy} itemCount={billOrder ? (billOrder.items?.length ?? 0) : cart.length} orderLabel={billOrder ? (billOrder.table?.name ?? 'Table bill') : (orderType === 'DINE_IN' ? 'Dine-in' : 'Takeaway')} onClose={() => setCheckoutOpen(false)} onConfirm={finalizeCheckout} />
             </AppShell>
         </>
