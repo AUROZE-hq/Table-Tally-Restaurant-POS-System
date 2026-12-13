@@ -99,7 +99,7 @@ export default function CashierShiftControl({ shift, onShiftChange, onNotice }: 
 
             {openModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#102b2b]/45 p-4">
-                    <form onSubmit={submitOpen} className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
+                    <form onSubmit={submitOpen} data-touch-dialog className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
                         <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#d97745]">Turn shift on</p>
                         <h2 className="mt-1 text-xl font-semibold">Cash in the box</h2>
                         <p className="mt-1 text-sm text-slate-500">Count the starting float in the drawer and enter it before you take sales.</p>
@@ -131,7 +131,7 @@ export default function CashierShiftControl({ shift, onShiftChange, onNotice }: 
 
             {closeModal && shift && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#102b2b]/45 p-4">
-                    <form onSubmit={submitClose} className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
+                    <form onSubmit={submitClose} data-touch-dialog className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl">
                         <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#d97745]">Turn shift off</p>
                         <h2 className="mt-1 text-xl font-semibold">Close shift</h2>
                         <p className="mt-1 text-sm text-slate-500">
