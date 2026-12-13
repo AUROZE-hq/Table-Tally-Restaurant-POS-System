@@ -1,21 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
-import { Minus, Plus, Search, Send } from 'lucide-react';
-import { canOrderProduct } from '../../lib/menuPrice';
+import { Minus, Plus, Trash2 } from 'lucide-react';
 import { openReceipt } from '../../lib/receipt';
-import type { Product } from '../../types';
 
 const money = (value: number) =>
     `Rs. ${Number(value || 0).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-type CartLine = Product & { quantity: number };
-
 export default function CashierTableItemsPanel() {
     const [orders, setOrders] = useState<any[]>([]);
-    const [products, setProducts] = useState<Product[]>([]);
     const [selectedId, setSelectedId] = useState<number | null>(null);
-    const [cart, setCart] = useState<CartLine[]>([]);
-    const [search, setSearch] = useState('');
+    const [itemEdits, setItemEdits] = useState<Record<number, Record<number, number | null>>>({});
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
     const [notice, setNotice] = useState('');
@@ -30,14 +24,12 @@ export default function CashierTableItemsPanel() {
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const [floor, productRes, shiftRes] = await Promise.all([
+            const [floor, shiftRes] = await Promise.all([
                 axios.get('/api/floor'),
-                axios.get('/api/products'),
                 axios.get('/api/shift/current'),
             ]);
             const live = (floor.data.orders ?? []).filter((order: any) => ['OPEN', 'READY'].includes(order.status));
             setOrders(live);
-            setProducts(productRes.data.data ?? productRes.data ?? []);
             setShift(shiftRes.data);
             setSelectedId(current => {
                 if (current && live.some((order: any) => order.id === current)) {
@@ -60,6 +52,21 @@ export default function CashierTableItemsPanel() {
         () => orders.find(order => order.id === selectedId) ?? null,
         [orders, selectedId],
     );
+    const selectedEdits = selected ? itemEdits[selected.id] ?? {} : {};
+    const draftItems = selected
+        ? (selected.items ?? []).flatMap((item: any) => {
+            const quantity = selectedEdits[item.id];
+            return quantity === null
+                ? []
+                : [{ ...item, originalQuantity: Number(item.quantity), quantity: quantity ?? Number(item.quantity) }];
+        })
+        : [];
+    const hasTableChanges = selected
+        ? (selected.items ?? []).some((item: any) => (
+            selectedEdits[item.id] === null
+            || (typeof selectedEdits[item.id] === 'number' && selectedEdits[item.id] !== Number(item.quantity))
+        ))
+        : false;
 
     const subtotal = selected ? Number(selected.subtotal ?? 0) : 0;
     const discount = useMemo(() => {
@@ -72,50 +79,49 @@ export default function CashierTableItemsPanel() {
     }, [subtotal, discountType, discountInput]);
     const total = Math.max(0, subtotal - discount);
 
-    const visibleProducts = useMemo(() => {
-        const q = search.trim().toLowerCase();
-        return products.filter(product => {
-            if (!canOrderProduct(product)) {
-                return false;
-            }
-            return !q || `${product.name} ${product.description ?? ''}`.toLowerCase().includes(q);
-        }).slice(0, 24);
-    }, [products, search]);
+    function updateSavedItemQuantity(itemId: number, quantity: number) {
+        if (!selected) {
+            return;
+        }
 
-    function addProduct(product: Product) {
-        setCart(current => current.some(line => line.id === product.id)
-            ? current.map(line => line.id === product.id ? { ...line, quantity: line.quantity + 1 } : line)
-            : [...current, { ...product, quantity: 1 }]);
+        setItemEdits(current => ({
+            ...current,
+            [selected.id]: { ...(current[selected.id] ?? {}), [itemId]: quantity },
+        }));
     }
 
-    async function sendNewItems() {
-        if (!selected?.table_id || cart.length === 0) {
-            setNotice('Add at least one new dish.');
+    function removeSavedItem(itemId: number) {
+        if (!selected) {
             return;
         }
-        if (!shift) {
-            setNotice('Open a shift before sending items to the kitchen.');
+
+        setItemEdits(current => ({
+            ...current,
+            [selected.id]: { ...(current[selected.id] ?? {}), [itemId]: null },
+        }));
+    }
+
+    async function updateTable() {
+        if (!selected || !hasTableChanges) {
             return;
         }
+
+        const orderId = selected.id;
         setBusy(true);
         setNotice('');
         try {
-            const response = await axios.post('/api/orders/kitchen', {
-                table_id: selected.table_id,
-                items: cart.map(line => ({ product_id: line.id, quantity: line.quantity })),
+            await axios.patch(`/api/orders/${orderId}/items`, {
+                items: draftItems.map((item: any) => ({ id: item.id, quantity: item.quantity })),
             });
-            setCart([]);
-            const print = response.data.kitchen_print;
-            const queue = response.data.kitchen_ticket?.queue_number;
-            const queueLabel = queue ? ` Kitchen queue #${queue}.` : '';
-            setNotice(print?.printed
-                ? `New items sent to kitchen for ${selected.table?.name ?? 'the table'}.${queueLabel} Ticket printed.`
-                : print?.message
-                    ? `Items saved.${queueLabel} ${print.message}`
-                    : `Items saved.${queueLabel} Kitchen printer not used.`);
+            setItemEdits(current => {
+                const next = { ...current };
+                delete next[orderId];
+                return next;
+            });
+            setNotice('Table order updated.');
             await load();
         } catch (error: any) {
-            setNotice(error.response?.data?.message ?? 'Unable to send items to the kitchen.');
+            setNotice(error.response?.data?.message ?? 'Unable to update table order.');
         } finally {
             setBusy(false);
         }
@@ -123,6 +129,10 @@ export default function CashierTableItemsPanel() {
 
     function openBillFlow() {
         if (!selected) {
+            return;
+        }
+        if (hasTableChanges) {
+            setNotice('Update the table changes before billing.');
             return;
         }
         if (!shift) {
@@ -153,7 +163,6 @@ export default function CashierTableItemsPanel() {
             setDiscountInput('');
             setDiscountType('amount');
             setReceived('');
-            setCart([]);
             setSelectedId(null);
             setNotice(`Bill printed for ${response.data.table?.name ?? 'table'}. Moved to Orders.`);
             await load();
@@ -171,7 +180,7 @@ export default function CashierTableItemsPanel() {
     return (
         <div className="space-y-4">
             <p className="text-sm text-slate-500">
-                Open dine-in tables appear here when POS sends items to the kitchen. Add more dishes, send to the LAN kitchen printer, then bill when the guest is ready.
+                Review dine-in table items, adjust quantities or remove items, then update the table before billing.
             </p>
             {notice && <p className="rounded-xl bg-[#fff4ec] p-3 text-sm font-medium text-[#a85329]">{notice}</p>}
             <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
@@ -183,7 +192,7 @@ export default function CashierTableItemsPanel() {
                         <button
                             key={order.id}
                             type="button"
-                            onClick={() => { setSelectedId(order.id); setCart([]); setNotice(''); }}
+                            onClick={() => { setSelectedId(order.id); setNotice(''); }}
                             className={`w-full rounded-xl px-3 py-2.5 text-left transition ${selectedId === order.id ? 'bg-[#fff4ec] ring-1 ring-[#d97745]' : 'bg-slate-50 hover:bg-slate-100'}`}
                         >
                             <p className="font-semibold">{order.table?.name ?? 'Table'}</p>
@@ -208,7 +217,7 @@ export default function CashierTableItemsPanel() {
                             </div>
                             <button
                                 type="button"
-                                disabled={busy}
+                                disabled={busy || hasTableChanges}
                                 onClick={openBillFlow}
                                 className="rounded-xl bg-[#102b2b] px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
                             >
@@ -219,60 +228,61 @@ export default function CashierTableItemsPanel() {
                         <section>
                             <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">On the table</p>
                             <ul className="space-y-1.5">
-                                {(selected.items ?? []).map((item: any) => (
-                                    <li key={item.id} className="flex justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm">
-                                        <span className="min-w-0 truncate font-medium">{item.product?.name ?? item.product_name}</span>
-                                        <span className="shrink-0 text-slate-500">×{item.quantity} · {money(Number(item.line_total))}</span>
-                                    </li>
-                                ))}
-                            </ul>
-                        </section>
-
-                        <section>
-                            <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">Add more items</p>
-                            <div className="relative mb-2">
-                                <Search className="absolute left-3 top-3 text-slate-400" size={16} />
-                                <input
-                                    value={search}
-                                    onChange={event => setSearch(event.target.value)}
-                                    placeholder="Search menu to add…"
-                                    className="w-full rounded-xl border border-slate-200 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#d97745]"
-                                />
-                            </div>
-                            <div className="grid max-h-40 grid-cols-2 gap-1.5 overflow-y-auto sm:grid-cols-3">
-                                {visibleProducts.map(product => (
-                                    <button
-                                        key={product.id}
-                                        type="button"
-                                        onClick={() => addProduct(product)}
-                                        className="rounded-lg border border-slate-200 px-2 py-2 text-left text-xs font-semibold hover:border-[#d97745] hover:bg-[#fff4ec]"
-                                    >
-                                        {product.name}
-                                    </button>
-                                ))}
-                            </div>
-                            {cart.length > 0 && (
-                                <div className="mt-3 space-y-2 rounded-xl bg-[#f6f7f5] p-3">
-                                    {cart.map(line => (
-                                        <div key={line.id} className="flex items-center justify-between gap-2 text-sm">
-                                            <span className="min-w-0 truncate font-medium">{line.name}</span>
-                                            <div className="flex items-center gap-1">
-                                                <button type="button" onClick={() => setCart(c => c.map(x => x.id === line.id ? { ...x, quantity: x.quantity - 1 } : x).filter(x => x.quantity > 0))} className="flex h-8 w-8 items-center justify-center rounded-lg bg-white ring-1 ring-slate-200"><Minus size={14} /></button>
-                                                <span className="w-5 text-center font-bold">{line.quantity}</span>
-                                                <button type="button" onClick={() => setCart(c => c.map(x => x.id === line.id ? { ...x, quantity: x.quantity + 1 } : x))} className="flex h-8 w-8 items-center justify-center rounded-lg bg-white ring-1 ring-slate-200"><Plus size={14} /></button>
+                                {draftItems.map((item: any) => {
+                                    const itemName = item.product?.name ?? item.product_name ?? 'Item';
+                                    const lineTotal = item.originalQuantity > 0
+                                        ? Number(item.line_total) * item.quantity / item.originalQuantity
+                                        : Number(item.line_total);
+                                    return (
+                                        <li key={item.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm">
+                                            <div className="min-w-0 flex-1">
+                                                <p className="truncate font-medium">{itemName}</p>
+                                                <p className="text-xs text-slate-500">{money(lineTotal)}</p>
                                             </div>
-                                        </div>
-                                    ))}
-                                    <button
-                                        type="button"
-                                        disabled={busy}
-                                        onClick={() => void sendNewItems()}
-                                        className="flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-[#d97745] text-sm font-bold text-white disabled:opacity-50"
-                                    >
-                                        <Send size={16} /> Send new items to kitchen
-                                    </button>
-                                </div>
-                            )}
+                                            <div className="flex shrink-0 items-center gap-1">
+                                                <button
+                                                    type="button"
+                                                    disabled={busy || item.quantity <= 1}
+                                                    onClick={() => updateSavedItemQuantity(item.id, item.quantity - 1)}
+                                                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-white ring-1 ring-slate-200 disabled:opacity-40"
+                                                    aria-label={`Decrease ${itemName} quantity`}
+                                                >
+                                                    <Minus size={14} />
+                                                </button>
+                                                <span className="w-6 text-center font-bold">×{item.quantity}</span>
+                                                <button
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={() => updateSavedItemQuantity(item.id, item.quantity + 1)}
+                                                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-white ring-1 ring-slate-200 disabled:opacity-40"
+                                                    aria-label={`Increase ${itemName} quantity`}
+                                                >
+                                                    <Plus size={14} />
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    disabled={busy}
+                                                    onClick={() => removeSavedItem(item.id)}
+                                                    className="flex h-8 w-8 items-center justify-center rounded-lg text-red-600 hover:bg-red-50 disabled:opacity-40"
+                                                    aria-label={`Remove ${itemName}`}
+                                                >
+                                                    <Trash2 size={15} />
+                                                </button>
+                                            </div>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                            <div className="mt-3 flex justify-end">
+                                <button
+                                    type="button"
+                                    disabled={busy || !hasTableChanges}
+                                    onClick={() => void updateTable()}
+                                    className="min-h-10 rounded-xl bg-[#d97745] px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-40"
+                                >
+                                    Update the Table
+                                </button>
+                            </div>
                         </section>
                     </div>
                 ) : (

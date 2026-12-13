@@ -28,6 +28,7 @@ Route::middleware(['web', 'auth'])->group(function () {
     Route::get('orders/history', [OrderController::class, 'history']);
     Route::get('orders/mine', [OrderController::class, 'serverHistory']);
     Route::post('orders/kitchen', [OrderController::class, 'sendToKitchen']);
+    Route::patch('orders/{order}/items', [OrderController::class, 'updateTableOrderItems']);
     Route::post('orders/{order}/kitchen-ready', [OrderController::class, 'kitchenReady']);
     Route::post('orders/{order}/kitchen-tickets/print', [OrderController::class, 'printKitchenTickets']);
     Route::post('kitchen-tickets/{ticket}/print', [OrderController::class, 'printKitchenTicket']);
