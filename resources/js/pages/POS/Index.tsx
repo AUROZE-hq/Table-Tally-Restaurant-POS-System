@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import axios from 'axios';
 import { Head, usePage } from '@inertiajs/react';
-import { Banknote, Check, ChevronDown, CreditCard, Minus, Monitor, Plus, Search, ShoppingBag, Trash2, X } from 'lucide-react';
+import { Banknote, Check, ChevronDown, CreditCard, Minus, Monitor, Plus, Printer, Search, ShoppingBag, Trash2, X } from 'lucide-react';
 import AppShell from '../../components/layout/AppShell';
 import { FLOOR_POLL_MS } from '../../lib/floorPoll';
 import CashierShiftControl from '../../components/pos/CashierShiftControl';
@@ -10,7 +10,7 @@ import MenuCatalog from '../../components/pos/MenuCatalog';
 import PosCategoryNav from '../../components/pos/PosCategoryNav';
 import { canOrderProduct } from '../../lib/menuPrice';
 import { publishCustomerDisplay, type CustomerDisplayItem } from '../../lib/customerDisplay';
-import { openReceipt } from '../../lib/receipt';
+import { openReceipt, printTableCheck as printTableCheckReceipt } from '../../lib/receipt';
 import type { Category, Product, RestaurantTable, Shift } from '../../types';
 
 interface Props {
@@ -221,6 +221,20 @@ export default function POS({ categories, products, tables, shift: initialShift 
         ? floorOrders.find((order: any) => order.table_id === tableId && ['OPEN', 'READY', 'BILLED'].includes(order.status))
         : null;
     const kitchenMode = orderType === 'DINE_IN' && !billOrder;
+    const showTableCheckButton = Boolean(kitchenMode && !cart.length && activeTableOrder);
+
+    async function printTableCheck(order: any) {
+        setBusy(true);
+        setNotice('');
+        try {
+            await printTableCheckReceipt(order);
+            setNotice(`Table check printed for ${order.table?.name ?? 'table'}.`);
+        } catch (error) {
+            setNotice(error instanceof Error ? `Unable to print table check: ${error.message}` : 'Unable to print table check.');
+        } finally {
+            setBusy(false);
+        }
+    }
 
     function openCheckout() {
         if (billOrder) {
@@ -571,7 +585,21 @@ export default function POS({ categories, products, tables, shift: initialShift 
                                 </div>}
                                 {!kitchenMode && paymentMethod === 'CASH' && <input type="number" min="0" value={received} onChange={e => setReceived(e.target.value)} placeholder={`Cash received (${total.toFixed(2)})`} className="min-h-9 w-full rounded-lg border border-slate-200 px-3 text-sm outline-none focus:border-[#d97745]" />}
                                 {!kitchenMode && paymentMethod === 'CASH' && cashChange > 0 && <p className="text-[11px] font-medium text-[#2c7150]">Change: {money(cashChange)}</p>}
-                                <button type="button" disabled={busy || !shift || billOrder?.status === 'BILLED' || activeTableOrder?.status === 'BILLED'} onClick={kitchenMode ? sendToKitchen : openCheckout} className="min-h-11 w-full rounded-xl bg-[#d97745] text-sm font-bold text-white shadow-md shadow-[#d97745]/20 transition hover:bg-[#bf6335] disabled:opacity-50">{busy ? 'Sending…' : !shift ? 'Open a shift to sell' : billOrder ? 'Create table bill' : kitchenMode ? (cart.length ? 'Send to kitchen' : activeTableOrder ? 'Bill this table' : 'Send to kitchen') : 'Charge & complete'}</button>
+                                <div className={showTableCheckButton ? 'flex gap-2' : ''}>
+                                    {showTableCheckButton && (
+                                        <button
+                                            type="button"
+                                            disabled={busy || !shift || activeTableOrder?.status === 'BILLED'}
+                                            onClick={() => void printTableCheck(activeTableOrder)}
+                                            className="flex min-h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#102b2b] text-white transition hover:bg-[#1b4141] disabled:opacity-50"
+                                            aria-label="Print table check"
+                                            title="Print table check"
+                                        >
+                                            <Printer size={18} />
+                                        </button>
+                                    )}
+                                    <button type="button" disabled={busy || !shift || billOrder?.status === 'BILLED' || activeTableOrder?.status === 'BILLED'} onClick={kitchenMode ? sendToKitchen : openCheckout} className={`${showTableCheckButton ? 'flex-1' : 'w-full'} min-h-11 rounded-xl bg-[#d97745] text-sm font-bold text-white shadow-md shadow-[#d97745]/20 transition hover:bg-[#bf6335] disabled:opacity-50`}>{busy ? kitchenMode ? 'Adding…' : 'Sending…' : !shift ? 'Open a shift to sell' : billOrder ? 'Create table bill' : kitchenMode ? (cart.length ? 'Add order' : activeTableOrder ? 'Bill this table' : 'Add order') : 'Charge & complete'}</button>
+                                </div>
                             </div>
                         </aside>
                     </div>

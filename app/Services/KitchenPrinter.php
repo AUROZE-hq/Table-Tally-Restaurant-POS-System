@@ -7,9 +7,14 @@ use RuntimeException;
 
 class KitchenPrinter
 {
+    public function enabled(): bool
+    {
+        return filter_var(config('printing.kitchen.enabled', true), FILTER_VALIDATE_BOOLEAN);
+    }
+
     public function configured(): bool
     {
-        return $this->host() !== '';
+        return $this->enabled() && $this->host() !== '';
     }
 
     public function send(KitchenTicket $ticket): void

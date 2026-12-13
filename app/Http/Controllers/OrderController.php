@@ -293,6 +293,86 @@ class OrderController extends Controller
         ], 201);
     }
 
+    public function updateTableOrderItems(Request $request, Order $order): JsonResponse
+    {
+        abort_unless($request->user()->isCashier() || $request->user()->isAdmin(), 403);
+        abort_unless($order->order_type === 'DINE_IN' && $order->table_id, 422, 'Only dine-in table items can be edited here.');
+
+        $data = $request->validate([
+            'items' => ['present', 'array'],
+            'items.*.id' => ['required', 'integer', 'distinct'],
+            'items.*.quantity' => ['required', 'integer', 'min:1'],
+        ]);
+
+        $updatedOrder = DB::transaction(function () use ($data, $order, $request) {
+            $table = RestaurantTable::query()->lockForUpdate()->findOrFail($order->table_id);
+            $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
+            $this->ensureEditableDineInOrder($lockedOrder);
+            $currentItems = $lockedOrder->items()->lockForUpdate()->get()->keyBy('id');
+            $requestedItems = collect($data['items'])->keyBy(fn (array $item) => (int) $item['id']);
+
+            foreach ($requestedItems->keys() as $itemId) {
+                abort_unless($currentItems->has((int) $itemId), 422, 'One or more items do not belong to this table order.');
+            }
+
+            $hasChanges = false;
+            foreach ($currentItems as $itemId => $line) {
+                if (! $requestedItems->has((int) $itemId)) {
+                    $this->adjustTrackedInventory((int) $line->product_id, -(int) $line->quantity, $line->product_name);
+                    $line->delete();
+                    $hasChanges = true;
+
+                    continue;
+                }
+
+                $quantity = (int) $requestedItems->get((int) $itemId)['quantity'];
+                $difference = $quantity - (int) $line->quantity;
+                if ($difference === 0) {
+                    continue;
+                }
+
+                $this->adjustTrackedInventory((int) $line->product_id, $difference, $line->product_name);
+                $line->update([
+                    'quantity' => $quantity,
+                    'line_total' => (float) $line->unit_price * $quantity,
+                ]);
+                $hasChanges = true;
+            }
+
+            if ($hasChanges) {
+                if ($lockedOrder->items()->count() === 0) {
+                    $lockedOrder->update([
+                        'status' => 'CANCELLED',
+                        'subtotal' => 0,
+                        'total' => 0,
+                        'kitchen_ready_at' => null,
+                    ]);
+
+                    $stillActive = Order::query()
+                        ->where('table_id', $lockedOrder->table_id)
+                        ->whereIn('status', ['OPEN', 'READY', 'BILLED'])
+                        ->whereKeyNot($lockedOrder->id)
+                        ->exists();
+                    if (! $stillActive) {
+                        $table->update(['status' => 'AVAILABLE']);
+                    }
+                } else {
+                    $this->updateTableOrderTotals($lockedOrder);
+                }
+
+                ActivityLog::create([
+                    'user_id' => $request->user()->id,
+                    'action' => 'order.items_updated',
+                    'description' => "Updated items for dine-in order {$lockedOrder->order_number}.",
+                ]);
+            }
+
+            return $lockedOrder->load(['items.product', 'items.server', 'table', 'server', 'cashier']);
+        });
+
+        return response()->json($updatedOrder);
+    }
+
     public function printKitchenTicket(Request $request, KitchenTicket $ticket): JsonResponse
     {
         $this->authorizeKitchenPrint($request);
@@ -613,6 +693,48 @@ class OrderController extends Controller
         }
 
         return [$order, $ticket];
+    }
+
+    private function ensureEditableDineInOrder(Order $order): void
+    {
+        abort_unless($order->order_type === 'DINE_IN', 422, 'Only dine-in table items can be changed here.');
+        abort_unless(in_array($order->status, ['OPEN', 'READY'], true), 422, 'This order can no longer be changed.');
+    }
+
+    private function adjustTrackedInventory(int $productId, int $quantityDifference, string $productName): void
+    {
+        if ($quantityDifference === 0) {
+            return;
+        }
+
+        $inventory = Inventory::query()
+            ->where('product_id', $productId)
+            ->lockForUpdate()
+            ->first();
+
+        if (! $inventory) {
+            return;
+        }
+
+        if ($quantityDifference > 0) {
+            abort_if($inventory->current_stock < $quantityDifference, 422, "Insufficient stock for {$productName}.");
+            $inventory->decrement('current_stock', $quantityDifference);
+
+            return;
+        }
+
+        $inventory->increment('current_stock', -$quantityDifference);
+    }
+
+    private function updateTableOrderTotals(Order $order): void
+    {
+        $subtotal = (float) $order->items()->sum('line_total');
+        $order->update([
+            'status' => 'OPEN',
+            'subtotal' => $subtotal,
+            'total' => max(0, $subtotal - (float) $order->discount),
+            'kitchen_ready_at' => null,
+        ]);
     }
 
     /**

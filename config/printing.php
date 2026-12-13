@@ -2,6 +2,7 @@
 
 return [
     'kitchen' => [
+        'enabled' => env('KITCHEN_PRINTER_ENABLED', true),
         'host' => env('KITCHEN_PRINTER_HOST'),
         'port' => (int) env('KITCHEN_PRINTER_PORT', 9100),
         'timeout' => (float) env('KITCHEN_PRINTER_TIMEOUT', 6),

@@ -75,6 +75,7 @@ function receiptMarkup(order: any) {
     <p class="contact">${escapeHtml(RESTAURANT.website)}</p>
   </div>
   <hr class="rule" />
+  <p class="center muted">${escapeHtml(order.order_number ?? '')}</p>
   <p class="center muted">${escapeHtml(purchasedAt(order))}</p>
   <hr class="rule" />
   ${items || '<p class="center muted">No items</p>'}
@@ -163,4 +164,8 @@ export async function openReceipt(order: any, _existing?: Window | null): Promis
     if (cash) {
         await kickCashDrawerForOrder(order);
     }
+}
+
+export async function printTableCheck(order: any): Promise<void> {
+    await printInHiddenFrame(receiptMarkup(order));
 }
