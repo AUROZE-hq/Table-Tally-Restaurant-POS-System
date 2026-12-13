@@ -40,9 +40,9 @@ export default function CheckoutPaymentModal({
     }
 
     const { title, Icon } = methodMeta[method];
-    const receivedAmount = received === '' ? 0 : Number(received);
+    const receivedAmount = received === '' ? total : Number(received);
     const change = method === 'CASH' ? Math.max(0, receivedAmount - total) : 0;
-    const cashValid = method !== 'CASH' || (received !== '' && receivedAmount >= total);
+    const cashValid = method !== 'CASH' || receivedAmount >= total;
 
     function handleSubmit(event: FormEvent) {
         event.preventDefault();
