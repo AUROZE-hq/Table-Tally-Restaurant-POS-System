@@ -11,6 +11,7 @@ interface Props {
     received: string;
     onReceivedChange: (value: string) => void;
     busy: boolean;
+    error?: string;
     itemCount: number;
     orderLabel: string;
     onClose: () => void;
@@ -30,6 +31,7 @@ export default function CheckoutPaymentModal({
     received,
     onReceivedChange,
     busy,
+    error,
     itemCount,
     orderLabel,
     onClose,
@@ -79,6 +81,12 @@ export default function CheckoutPaymentModal({
                 <p className="mt-2 text-sm text-slate-500">
                     {itemCount} item{itemCount === 1 ? '' : 's'} · Amount due {money(total)}
                 </p>
+
+                {error && (
+                    <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-medium text-red-700" role="alert">
+                        {error}
+                    </p>
+                )}
 
                 {method === 'CASH' && (
                     <div className="mt-6 space-y-3">
