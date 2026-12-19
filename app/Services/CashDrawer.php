@@ -41,19 +41,21 @@ class CashDrawer
         $this->windowsPrinter->send($payload, $this->printerName() ?: null);
     }
 
+    /**
+     * Same command the official "Printer Test V3.5C" tool sends for "Open cash drawer":
+     * ESC p m t1 t2 = 1B 70 00 1E FF (pin 0, on 30 x 2ms, off 255 x 2ms).
+     * Pin 1 is sent after it as a fallback for drawers wired to the second pin.
+     * Unlike before, no ESC @ reset or GS p is sent: GS p is not a drawer command.
+     */
     public function kickPayload(): string
     {
-        $pin = (int) config('printing.cash_drawer.pin', 0);
-        $onMs = max(1, min(255, (int) config('printing.cash_drawer.pulse_on_ms', 100)));
-        $offMs = max(1, min(255, (int) config('printing.cash_drawer.pulse_off_ms', 200)));
-        $on = chr($onMs);
-        $off = chr($offMs);
-        $pins = array_unique([$pin, 0, 1]);
+        $pin = (int) config('printing.cash_drawer.pin', 0) === 1 ? 1 : 0;
+        $on = chr(max(0, min(255, (int) config('printing.cash_drawer.pulse_on', 30))));
+        $off = chr(max(0, min(255, (int) config('printing.cash_drawer.pulse_off', 255))));
 
-        $bytes = "\x1B@";
-        foreach ($pins as $drawerPin) {
-            $bytes .= "\x1B\x70".chr((int) $drawerPin).$on.$off;
-            $bytes .= "\x1D\x70".chr((int) $drawerPin).$on.$off;
+        $bytes = '';
+        foreach ([$pin, 1 - $pin] as $drawerPin) {
+            $bytes .= "\x1B\x70".chr($drawerPin).$on.$off;
         }
 
         return $bytes;
