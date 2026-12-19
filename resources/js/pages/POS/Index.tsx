@@ -26,6 +26,17 @@ const money = (value: number) => `Rs. ${value.toLocaleString('en-LK', { minimumF
 
 type DiscountType = 'amount' | 'percent';
 
+function checkoutErrorMessage(error: any): string {
+    const response = error.response?.data;
+    const details = Object.values(response?.errors ?? {})
+        .flat()
+        .filter((message): message is string => typeof message === 'string');
+
+    return details.length
+        ? details.join(' ')
+        : response?.message ?? 'Unable to complete order.';
+}
+
 export default function POS({ categories, products, tables, shift: initialShift }: Props) {
     const { auth } = usePage<{ auth: { user: { role: 'ADMIN' | 'CASHIER' } } }>().props;
     const [activeCategory, setActiveCategory] = useState<number | null>(null);
@@ -383,7 +394,7 @@ export default function POS({ categories, products, tables, shift: initialShift 
             setNotice('Order completed.');
             void refreshShift();
         } catch (error: any) {
-            setNotice(error.response?.data?.message ?? 'Unable to complete order.');
+            setNotice(checkoutErrorMessage(error));
         } finally {
             setBusy(false);
         }
@@ -639,7 +650,7 @@ export default function POS({ categories, products, tables, shift: initialShift 
                         </div>
                     </div>
                 )}
-                <CheckoutPaymentModal open={checkoutOpen} method={paymentMethod} total={total} money={money} received={received} onReceivedChange={setReceived} busy={busy} itemCount={billOrder ? (billOrder.items?.length ?? 0) : cart.length} orderLabel={billOrder ? (billOrder.table?.name ?? 'Table bill') : (orderType === 'DINE_IN' ? 'Dine-in' : 'Takeaway')} onClose={() => setCheckoutOpen(false)} onConfirm={finalizeCheckout} />
+                <CheckoutPaymentModal open={checkoutOpen} method={paymentMethod} total={total} money={money} received={received} onReceivedChange={setReceived} busy={busy} error={notice} itemCount={billOrder ? (billOrder.items?.length ?? 0) : cart.length} orderLabel={billOrder ? (billOrder.table?.name ?? 'Table bill') : (orderType === 'DINE_IN' ? 'Dine-in' : 'Takeaway')} onClose={() => setCheckoutOpen(false)} onConfirm={finalizeCheckout} />
             </AppShell>
         </>
     );
