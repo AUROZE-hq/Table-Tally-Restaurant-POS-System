@@ -17,7 +17,8 @@ return [
         // Optional serial path such as COM3 when the USB printer exposes a COM port.
         'usb_path' => env('CASH_DRAWER_USB_PATH', env('RECEIPT_USB_PATH')),
         'pin' => (int) env('CASH_DRAWER_PIN', 0),
-        'pulse_on_ms' => (int) env('CASH_DRAWER_PULSE_ON_MS', 100),
-        'pulse_off_ms' => (int) env('CASH_DRAWER_PULSE_OFF_MS', 200),
+        // ESC p pulse times in units of 2 ms. Defaults match ref/Printer Test V3.5C (1B 70 00 1E FF).
+        'pulse_on' => (int) env('CASH_DRAWER_PULSE_ON', 30),
+        'pulse_off' => (int) env('CASH_DRAWER_PULSE_OFF', 255),
     ],
 ];
