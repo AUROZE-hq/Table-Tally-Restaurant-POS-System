@@ -113,6 +113,34 @@ function receiptMarkup(order: any, includeTakeawayCopy = false) {
 </html>`;
 }
 
+function dineInItemsMarkup(order: any, items: Array<{ name: string; quantity: number }>, tableName: string) {
+    const tableNumber = tableName.match(/\d+/)?.[0];
+    const tableLabel = tableNumber ? `T${tableNumber.padStart(2, '0')}` : tableName;
+    const itemMarkup = items
+        .map(item => `<div class="takeaway-item">${escapeHtml(item.quantity)} x ${escapeHtml(item.name)}</div>`)
+        .join('');
+
+    return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<title>${escapeHtml(order.order_number ?? 'Order items')}</title>
+<style>
+  @page { size: 80mm auto; margin: 3mm; }
+  * { box-sizing: border-box; }
+  html, body { width: 80mm; margin: 0; padding: 0; }
+  body { font-family: Arial, Helvetica, sans-serif; color: #111; padding: 3mm; }
+  .takeaway-count { margin: 2mm 0 8mm; text-align: center; font-size: 27px; line-height: 1.15; font-weight: 800; }
+  .takeaway-item { margin: 4mm 0; font-size: 22px; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+  <div class="takeaway-count">${formatOrderCount(order.order_count)} (${escapeHtml(tableLabel)})</div>
+  ${itemMarkup}
+</body>
+</html>`;
+}
+
 /** @deprecated No visible preview window; kept so existing call sites stay valid. */
 export function prepareReceiptWindow(): Window | null {
     return null;
@@ -189,4 +217,12 @@ export async function openReceipt(order: any, _existing?: Window | null): Promis
 
 export async function printTableCheck(order: any): Promise<void> {
     await printInHiddenFrame(receiptMarkup(order));
+}
+
+export async function printDineInItems(
+    order: any,
+    items: Array<{ name: string; quantity: number }>,
+    tableName: string,
+): Promise<void> {
+    await printInHiddenFrame(dineInItemsMarkup(order, items, tableName));
 }
