@@ -11,15 +11,14 @@ class CashDrawerTest extends TestCase
     public function test_kick_payload_includes_escpos_drawer_pulse(): void
     {
         config()->set('printing.cash_drawer.pin', 0);
-        config()->set('printing.cash_drawer.pulse_on_ms', 100);
-        config()->set('printing.cash_drawer.pulse_off_ms', 200);
+        config()->set('printing.cash_drawer.pulse_on', 30);
+        config()->set('printing.cash_drawer.pulse_off', 255);
 
         $drawer = new CashDrawer($this->createMock(WindowsRawPrinter::class));
         $payload = $drawer->kickPayload();
 
-        $this->assertStringStartsWith("\x1B@", $payload);
-        $this->assertStringContainsString("\x1B\x70\x00".chr(100).chr(200), $payload);
-        $this->assertStringContainsString("\x1B\x70\x01".chr(100).chr(200), $payload);
+        // Exactly what the official Printer Test V3.5C sends, then the pin 1 fallback.
+        $this->assertSame("\x1B\x70\x00\x1E\xFF\x1B\x70\x01\x1E\xFF", $payload);
     }
 
     public function test_drawer_is_not_configured_during_tests_without_a_target(): void

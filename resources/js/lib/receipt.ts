@@ -154,9 +154,6 @@ function printInHiddenFrame(html: string): Promise<void> {
 
 export async function openReceipt(order: any, _existing?: Window | null): Promise<void> {
     const cash = isCashPayment(order);
-    if (cash) {
-        await kickCashDrawerForOrder(order);
-    }
 
     const html = receiptMarkup(order);
     await printInHiddenFrame(html);
