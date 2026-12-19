@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class Order extends Model
 {
     protected $fillable = [
-        'order_number', 'order_type', 'table_id', 'cashier_id', 'server_id', 'customer_id',
+        'order_number', 'order_count', 'order_type', 'table_id', 'cashier_id', 'server_id', 'customer_id',
         'subtotal', 'discount', 'total', 'status', 'kitchen_ready_at', 'notes',
     ];
 
@@ -17,6 +17,7 @@ class Order extends Model
             'subtotal' => 'decimal:2',
             'discount' => 'decimal:2',
             'total' => 'decimal:2',
+            'order_count' => 'integer',
             'kitchen_ready_at' => 'datetime',
         ];
     }

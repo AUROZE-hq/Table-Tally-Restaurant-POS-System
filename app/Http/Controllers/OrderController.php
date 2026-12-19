@@ -10,6 +10,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\RestaurantTable;
 use App\Models\Shift;
+use App\Services\DailyOrderCount;
 use App\Services\KitchenTickets;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -63,7 +64,7 @@ class OrderController extends Controller
     public function floor(): JsonResponse
     {
         $orders = Order::query()
-            ->select(['id', 'order_number', 'order_type', 'table_id', 'status', 'subtotal', 'discount', 'total', 'notes', 'server_id', 'cashier_id', 'created_at'])
+            ->select(['id', 'order_number', 'order_count', 'order_type', 'table_id', 'status', 'subtotal', 'discount', 'total', 'notes', 'server_id', 'cashier_id', 'created_at'])
             ->with([
                 'items:id,order_id,product_id,product_name,server_id,quantity,line_total',
                 'items.product:id,name',
@@ -119,7 +120,7 @@ class OrderController extends Controller
         abort_unless($request->user()->isServer() || $request->user()->isAdmin(), 403);
 
         $orders = Order::query()
-            ->select(['id', 'order_number', 'order_type', 'table_id', 'status', 'subtotal', 'discount', 'total', 'server_id', 'cashier_id', 'created_at', 'updated_at'])
+            ->select(['id', 'order_number', 'order_count', 'order_type', 'table_id', 'status', 'subtotal', 'discount', 'total', 'server_id', 'cashier_id', 'created_at', 'updated_at'])
             ->with([
                 'items:id,order_id,product_id,product_name,server_id,quantity,line_total',
                 'items.product:id,name',
@@ -203,6 +204,7 @@ class OrderController extends Controller
 
             $order = Order::create([
                 'order_number' => 'POS-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4)),
+                'order_count' => app(DailyOrderCount::class)->next(),
                 'order_type' => $data['order_type'],
                 'table_id' => $data['table_id'] ?? null,
                 'cashier_id' => $request->user()->id,
@@ -763,6 +765,7 @@ class OrderController extends Controller
         if (! $order) {
             $order = Order::create([
                 'order_number' => 'TBL-'.now()->format('YmdHis').'-'.Str::upper(Str::random(4)),
+                'order_count' => app(DailyOrderCount::class)->next(),
                 'order_type' => 'DINE_IN',
                 'table_id' => $table->id,
                 'cashier_id' => $fromServer ? null : $userId,

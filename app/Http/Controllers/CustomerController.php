@@ -40,7 +40,7 @@ class CustomerController extends Controller
             $customer->setRelation(
                 'orders',
                 $customer->orders()
-                    ->select(['id', 'customer_id', 'order_number', 'order_type', 'total', 'status', 'created_at'])
+                    ->select(['id', 'customer_id', 'order_number', 'order_count', 'order_type', 'total', 'status', 'created_at'])
                     ->latest()
                     ->limit(5)
                     ->with([
