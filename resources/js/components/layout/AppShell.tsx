@@ -73,6 +73,7 @@ export default function AppShell({ children }: PageProps) {
             { label: 'Products', href: '/admin/products', icon: Package },
             { label: 'Tables', href: '/admin/tables', icon: Table2 },
             { label: 'Orders', href: '/admin/orders', icon: ReceiptText },
+            { label: 'Sales', href: '/admin/sales', icon: ReceiptText },
             { label: 'Expenses', href: '/admin/expenses', icon: ReceiptText },
             { label: 'Reports', href: '/admin/reports', icon: BarChart3 },
             { label: 'Shift History', href: '/admin/shift-history', icon: History },

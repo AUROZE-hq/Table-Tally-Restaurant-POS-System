@@ -52,6 +52,7 @@ Route::middleware('auth')->group(function () {
 
     Route::middleware('role:ADMIN')->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+        Route::get('/admin/sales', fn () => Inertia::render('Admin/Sales'))->name('admin.sales');
         Route::get('/admin/{resource}', fn (string $resource) => Inertia::render('Admin/Management', [
             'resource' => $resource,
         ]))->where('resource', 'products|categories|tables|orders|inventory|expenses|reports|users|shift-history')->name('admin.resource');
