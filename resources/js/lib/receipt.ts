@@ -33,15 +33,35 @@ function purchasedAt(order: { created_at?: string }) {
     return date.toLocaleString('en-LK', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-function receiptMarkup(order: any) {
+function formatOrderCount(orderCount: unknown) {
+    const count = Number(orderCount);
+    return Number.isInteger(count) && count >= 1 && count <= 999
+        ? String(count).padStart(3, '0')
+        : '---';
+}
+
+function receiptMarkup(order: any, includeTakeawayCopy = false) {
+    const orderCount = formatOrderCount(order.order_count);
     const items = (order.items ?? [])
         .map((item: any) => {
             const name = item.product?.name ?? item.product_name ?? 'Item';
             return `<div class="row"><span>${escapeHtml(item.quantity)} x ${escapeHtml(name)}</span><span>${money(Number(item.line_total))}</span></div>`;
         })
         .join('');
+    const takeawayItems = (order.items ?? [])
+        .map((item: any) => {
+            const name = item.product?.name ?? item.product_name ?? 'Item';
+            return `<div class="takeaway-item">${escapeHtml(item.quantity)} x ${escapeHtml(name)}</div>`;
+        })
+        .join('');
 
     const logo = `${window.location.origin}${RESTAURANT.logo}`;
+    const takeawayCopy = includeTakeawayCopy
+        ? `<section class="takeaway-copy">
+  <div class="takeaway-count">ORDER COUNT<br />${orderCount}</div>
+  ${takeawayItems}
+</section>`
+        : '';
 
     return `<!DOCTYPE html>
 <html>
@@ -64,6 +84,9 @@ function receiptMarkup(order: any) {
   .total { font-size: 14px; font-weight: 700; border-top: 1px solid #111; margin-top: 1mm; padding-top: 1.5mm; }
   .message { margin-top: 4mm; font-size: 13px; font-weight: 700; }
   .credit { margin: 5mm 0 0; font-size: 9px; letter-spacing: 0.06em; color: #555; }
+  .takeaway-copy { break-before: page; page-break-before: always; padding: 3mm 1mm; }
+  .takeaway-count { margin: 2mm 0 8mm; text-align: center; font-size: 27px; line-height: 1.15; font-weight: 800; }
+  .takeaway-item { margin: 4mm 0; font-size: 22px; line-height: 1.2; font-weight: 700; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -75,7 +98,7 @@ function receiptMarkup(order: any) {
     <p class="contact">${escapeHtml(RESTAURANT.website)}</p>
   </div>
   <hr class="rule" />
-  <p class="center muted">${escapeHtml(order.order_number ?? '')}</p>
+  <p class="center muted">${escapeHtml(order.order_number ?? '')} (${orderCount})</p>
   <p class="center muted">${escapeHtml(purchasedAt(order))}</p>
   <hr class="rule" />
   ${items || '<p class="center muted">No items</p>'}
@@ -85,6 +108,7 @@ function receiptMarkup(order: any) {
   <div class="row total"><span>Total bill</span><span>${money(Number(order.total ?? 0))}</span></div>
   <p class="center message">Come again and eat well</p>
   <p class="center credit">© Developed by Auroze.com</p>
+  ${takeawayCopy}
 </body>
 </html>`;
 }
@@ -155,7 +179,7 @@ function printInHiddenFrame(html: string): Promise<void> {
 export async function openReceipt(order: any, _existing?: Window | null): Promise<void> {
     const cash = isCashPayment(order);
 
-    const html = receiptMarkup(order);
+    const html = receiptMarkup(order, order.order_type === 'TAKEAWAY');
     await printInHiddenFrame(html);
 
     if (cash) {

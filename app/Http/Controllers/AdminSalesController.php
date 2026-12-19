@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Services\DailyOrderCount;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -83,6 +84,7 @@ class AdminSalesController extends Controller
             $total = (float) $data['total'];
             $order = new Order([
                 'order_number' => $orderNumber,
+                'order_count' => app(DailyOrderCount::class)->next($data['sale_date']),
                 'order_type' => 'TAKEAWAY',
                 'cashier_id' => $request->user()->id,
                 'subtotal' => $total,
