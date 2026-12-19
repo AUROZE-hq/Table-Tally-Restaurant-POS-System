@@ -10,7 +10,7 @@ import MenuCatalog from '../../components/pos/MenuCatalog';
 import PosCategoryNav from '../../components/pos/PosCategoryNav';
 import { canOrderProduct } from '../../lib/menuPrice';
 import { publishCustomerDisplay, type CustomerDisplayItem } from '../../lib/customerDisplay';
-import { openReceipt, printTableCheck as printTableCheckReceipt } from '../../lib/receipt';
+import { openReceipt, printDineInItems, printTableCheck as printTableCheckReceipt } from '../../lib/receipt';
 import type { Category, Product, RestaurantTable, Shift } from '../../types';
 
 interface Props {
@@ -312,22 +312,29 @@ export default function POS({ categories, products, tables, shift: initialShift 
         setBusy(true);
         setNotice('');
         try {
+            const addedItems = cart.map(item => ({ name: item.name, quantity: item.quantity }));
             const response = await axios.post('/api/orders/kitchen', {
                 table_id: tableId,
                 items: cart.map(item => ({ product_id: item.id, quantity: item.quantity, notes: item.notes })),
             });
             setCart([]);
+            let itemPrintError = '';
+            try {
+                await printDineInItems(response.data.order, addedItems, response.data.order?.table?.name ?? '');
+            } catch {
+                itemPrintError = ' Item slip could not be printed.';
+            }
             const print = response.data.kitchen_print;
             const tableName = response.data.order?.table?.name ?? 'the table';
             const queue = response.data.kitchen_ticket?.queue_number;
             const queueLabel = queue ? ` Queue #${queue}.` : '';
             setNotice(print?.printed
-                ? `Sent to kitchen for ${tableName}.${queueLabel} Ticket printed.`
+                ? `Sent to kitchen for ${tableName}.${queueLabel} Ticket printed.${itemPrintError}`
                 : print?.message
-                    ? `Saved for ${tableName}.${queueLabel} ${print.message}`
+                    ? `Saved for ${tableName}.${queueLabel} ${print.message}${itemPrintError}`
                     : print?.skipped
-                        ? `Saved for ${tableName}.${queueLabel} Kitchen printer not used.`
-                        : `Sent to kitchen for ${tableName}.${queueLabel}`);
+                        ? `Saved for ${tableName}.${queueLabel} Kitchen printer not used.${itemPrintError}`
+                        : `Sent to kitchen for ${tableName}.${queueLabel}${itemPrintError}`);
             await loadFloor();
         } catch (error: any) {
             setNotice(error.response?.data?.message ?? 'Unable to send the order to the kitchen.');
