@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class ReportController extends Controller
 {
@@ -49,11 +50,25 @@ class ReportController extends Controller
 
     private function periodExpression(string $column, string $period): string
     {
-        return match ($period) {
-            'week' => "strftime('%Y-W%W', {$column})",
-            'month' => "strftime('%Y-%m', {$column})",
-            'year' => "strftime('%Y', {$column})",
-            default => "date({$column})",
+        return match (DB::connection()->getDriverName()) {
+            'pgsql' => match ($period) {
+                'week' => "to_char({$column}, 'IYYY-\"W\"IW')",
+                'month' => "to_char({$column}, 'YYYY-MM')",
+                'year' => "to_char({$column}, 'YYYY')",
+                default => "CAST({$column} AS DATE)",
+            },
+            'mysql', 'mariadb' => match ($period) {
+                'week' => "DATE_FORMAT({$column}, '%x-W%v')",
+                'month' => "DATE_FORMAT({$column}, '%Y-%m')",
+                'year' => "DATE_FORMAT({$column}, '%Y')",
+                default => "DATE({$column})",
+            },
+            default => match ($period) {
+                'week' => "strftime('%Y-W%W', {$column})",
+                'month' => "strftime('%Y-%m', {$column})",
+                'year' => "strftime('%Y', {$column})",
+                default => "date({$column})",
+            },
         };
     }
 }
